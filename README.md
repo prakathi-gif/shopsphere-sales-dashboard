@@ -2,6 +2,12 @@
 
 An e-commerce sales dashboard built as a Power BI project (PBIP). It covers 89,082 orders from 2022 to 2025 across 8 product categories.
 
+### Sales Overview
+![Sales Overview: KPI tiles, monthly and weekly sales, category heat map, top 5 products](images/overview.png)
+
+### Product Insights
+![Product Insights: sales by price range, category share, this year vs last year, category table, top 25 products](images/product-insights.png)
+
 ## Open it
 
 1. Open `ShopSphereSales.pbip` in Power BI Desktop.
