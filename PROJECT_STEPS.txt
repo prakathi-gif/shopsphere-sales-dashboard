@@ -1,0 +1,315 @@
+SHOPSPHERE SALES DASHBOARD - PROJECT STEPS
+==========================================
+
+Tools:    Python -> PostgreSQL 18 (SQL) -> Power BI Desktop (PBIP project format)
+Data:     89,082 e-commerce orders, 8 product categories, 2022-2025
+Output:   PostgreSQL star schema + 12 SQL business queries +
+          2-page interactive dashboard (Overview + Product Insights)
+GitHub:   https://github.com/prakathi-gif/shopsphere-sales-dashboard
+
+THE PIPELINE IN ONE LINE
+  Excel (raw) -> Python (fix dates) -> CSV -> PostgreSQL (load, clean, model, check)
+  -> Power BI (DAX measures + dashboard)
+
+
+STEP 1 - UNDERSTAND THE REQUIREMENTS
+------------------------------------
+I started from a problem statement with two parts.
+
+KPIs required:
+  - YTD Sales           : year-to-date sales, to track overall revenue
+  - QTD Sales           : quarter-to-date sales, to spot short-term trends
+  - YTD Products Sold   : number of products sold so far this year
+  - YTD Reviews         : number of product reviews so far this year
+
+Charts required:
+  - YTD Sales by Month (line chart)
+  - YTD Sales by Week (column chart)
+  - Sales by Product Category (heat map)
+  - Top 5 Products by YTD Sales (bar chart)
+  - Top 5 Products by YTD Reviews (bar chart)
+
+Terms used:
+  - YTD (Year to Date)    = from Jan 1 of the selected year up to the latest date
+  - QTD (Quarter to Date) = from the start of the current quarter up to the latest date
+  - vs last year          = compared with the same period one year earlier
+
+
+STEP 2 - GET THE DATA
+---------------------
+I used a public e-commerce sales dataset, a single Excel sheet with 6 columns:
+  Product Category | Product Description | Price(Dollar) | Number of reviews | Shipment | Order Date
+
+The raw file is kept unchanged as Data/ShopSphere_Sales_Data.xlsx.
+
+
+STEP 3 - PROFILE THE DATA (FIND THE PROBLEMS)
+---------------------------------------------
+Before building anything, I checked the data for quality problems.
+
+  Problem found                                          Example
+  -----------------------------------------------------  --------------------------------
+  Header with a double space                             "Number of  reviews"
+  Category names with trailing spaces                    "Audio Video "
+  Broken characters in product names                     "Photo Printer � Wireless"
+  Shipment column is almost all one value, plus junk     "Ships to Bangladesh", "& Up"
+  Product names too long for charts                      200+ characters
+  No quantity column                                     each row = 1 product sold
+  ORDERS DATED BEFORE THE PRODUCT EXISTED                Galaxy S23 charger "ordered" in 2019
+
+The last problem was the most important. Delivery estimates in the raw data
+("Get it Fri, Jun 23") showed that the product list was collected around June 2023,
+but the order dates ran from 2019 to 2022. So 1,340 orders (1.5%) were for products
+that had not been released yet.
+
+
+STEP 4 - FIX THE ORDER DATES (scripts/prepare_data.py)
+------------------------------------------------------
+I wrote a small Python data-prep script that writes Data/ShopSphere_Sales_Clean.csv.
+It works in two steps:
+  1. It shifts every order date forward 3 years (2019-2022 becomes 2022-2025).
+     Month and day stay the same, so seasonal patterns don't change.
+  2. It moves any order still dated before its product's release (260 orders)
+     forward by whole years until it falls after the release.
+
+Result: all 89,082 orders kept, 0 orders before release, dates from Jan 3, 2022 to Dec 31, 2025.
+
+Why not just delete the bad rows? Keeping 2019-2022 would have meant deleting 567 orders
+for products released in 2023 or later. Shifting the dates fixed the root cause without
+losing any data, and it also made the data recent.
+
+
+STEP 5 - SET UP THE POSTGRESQL DATABASE
+---------------------------------------
+I loaded the data into a PostgreSQL database, so the cleaning and modelling are
+done in SQL (the way it's usually done in companies), and Power BI just reads the result.
+
+  Database : shopsphere  (PostgreSQL 18, running locally on port 5432)
+  Schemas  : raw   -> the data exactly as it came in (the "landing" area)
+             sales -> the clean, modelled tables that Power BI uses
+
+All the SQL is in the sql/ folder and runs in order:
+
+  File                          What it does
+  ----------------------------  ---------------------------------------------------
+  01_create_tables.sql          Creates the schemas, tables, keys and indexes
+  02_load_raw.sql               Loads the cleaned CSV into raw.raw_sales (\copy)
+  03_clean_and_model.sql        Cleans the data and fills the star schema
+  04_data_quality_checks.sql    7 checks that the load and cleaning worked
+  05_business_analysis.sql      12 business questions answered with SQL
+
+How to run them (in Command Prompt, from the project folder):
+  psql -U postgres -c "CREATE DATABASE shopsphere"
+  psql -U postgres -d shopsphere -f sql/01_create_tables.sql
+  ...and the same for 02, 03, 04 and 05.
+  Or: open pgAdmin -> shopsphere -> Query Tool -> open the file -> press F5.
+
+
+STEP 6 - CLEAN THE DATA WITH SQL (03_clean_and_model.sql)
+---------------------------------------------------------
+A view, raw.vw_clean_sales, does all the cleaning in one place:
+  - TRIM() removes the extra spaces from category names
+  - REPLACE() changes the broken "�" characters to "-"
+  - REGEXP_REPLACE() removes hidden control characters
+  - REGEXP_REPLACE() also makes a short "Product" name: the text before the first
+    comma, dash, bracket etc., at most 45 characters
+  - CASE WHEN adds a "Price Band" (Under $25, $25-$50, $50-$100, $100-$250,
+    $250-$500, $500+) and a "Price Band Sort" number so the bands sort correctly
+  - The junk Shipment column is not carried forward
+
+Then the clean rows are loaded into a STAR SCHEMA:
+
+  sales.dim_category   (8 rows)        one row per category
+        |
+  sales.dim_product    (69,185 rows)   one row per product, linked to its category
+        |
+  sales.fact_sales     (89,082 rows)   one row per product sold, linked to its product
+
+  - Primary keys (SERIAL) and foreign keys link the tables
+  - Indexes on the key and date columns make the joins and filters fast
+  - A final view, sales.vw_sales_powerbi, joins the three tables back together
+    with friendly column names. This is the ONLY thing Power BI reads.
+
+
+STEP 7 - CHECK THE DATA QUALITY (04_data_quality_checks.sql)
+------------------------------------------------------------
+  Check                                                  Result
+  -----------------------------------------------------  -----------
+  1. No rows lost between raw and fact                   89,082 = 89,082
+  2. No missing values in key columns                    0
+  3. No spaces around category names                     0
+  4. No broken "�" characters left                       0
+  5. No negative prices                                  0
+  6. Every sale links to a product and a category        0 orphans
+  7. Orders per year are correct                         2022: 18,200 | 2023: 19,395
+                                                         2024: 23,740 | 2025: 27,747
+All 7 checks passed.
+
+
+STEP 8 - ANSWER BUSINESS QUESTIONS WITH SQL (05_business_analysis.sql)
+----------------------------------------------------------------------
+  Q1.  Total sales, products sold and average price per year      GROUP BY
+  Q2.  Which categories sold the most in 2025                     GROUP BY, ORDER BY
+  Q3.  Each category in 2025 vs 2024                              CASE WHEN inside SUM
+  Q4.  Which categories went down in 2025                         CTE + HAVING
+  Q5.  Monthly sales and the change from the month before         LAG()
+  Q6.  Running total of sales through 2025                        SUM() OVER (ORDER BY)
+  Q7.  Sales by quarter for each category                         GROUP BY two columns
+  Q8.  Top 5 products by sales                                    ORDER BY + LIMIT
+  Q9.  Top 5 products by reviews                                  ORDER BY + LIMIT
+  Q10. Top 3 products in each category                            RANK() OVER (PARTITION BY)
+  Q11. Each price range's share of total sales                    SUM(SUM()) OVER ()
+  Q12. Weeks with sales above the weekly average                  CTE + subquery
+
+Some results (2025):
+  - Total sales: $2,177,738
+  - Fastest growing category: Men Shoes (+89.0% vs 2024); Camera +18.5%
+  - Top product by sales: Nikon AF Nikkor 24mm wide-angle lens ($33,550)
+  - Top product by reviews: SanDisk 16GB (402,828 reviews)
+
+Window functions in plain words (for interviews):
+  - LAG(x)        = "the value from the previous row", used to compare with last month
+  - SUM() OVER    = adds up rows without collapsing them, used for running totals and % share
+  - RANK() OVER (PARTITION BY category) = numbers the products 1, 2, 3... separately
+                    inside each category, used for "top 3 per category"
+
+
+STEP 9 - CONNECT POWER BI TO POSTGRESQL
+---------------------------------------
+  - Power Query uses PostgreSQL.Database(DbServer, DbName) and reads the
+    sales.vw_sales_powerbi view. The only step left in Power Query is setting the
+    column data types, because all the cleaning is already done in SQL.
+  - DbServer ("localhost") and DbName ("shopsphere") are parameters, so the
+    database can be changed without editing any query.
+  - Credentials: Database login (user postgres). The password is stored in
+    Power BI's own credential store, NOT in any project file or in GitHub.
+  - Checked that Power BI really reads from the database: PostgreSQL showed
+    the Power BI "Mashup Engine" connections, and the dashboard numbers matched.
+
+
+STEP 10 - BUILD THE POWER BI DATA MODEL
+---------------------------------------
+  Sales      : one row per product sold, read from sales.vw_sales_powerbi
+  Date       : a calendar table built with DAX (CALENDAR + ADDCOLUMNS)
+               - columns: Year, Quarter, Month Name, Month No, Week No, Year Month, Weekday
+               - marked as the Date table, which YTD and QTD functions need
+               - built from the data's own first and last dates, so it extends
+                 automatically when new data is added
+  _Measures  : a separate table that holds all the measures, grouped into folders
+
+  Relationship: Sales[Order Date]  --many-to-one-->  Date[Date]
+
+  Built-in auto date/time is turned off, which keeps the model clean and small.
+
+
+STEP 11 - WRITE THE DAX MEASURES (32 IN TOTAL)
+----------------------------------------------
+Base measures:
+  Total Sales     = SUM ( Sales[Price] )
+  Products Sold   = COUNTROWS ( Sales )
+  Total Reviews   = SUM ( Sales[Reviews] )
+  Avg Price       = DIVIDE ( [Total Sales], [Products Sold] )
+  PY Sales        = CALCULATE ( [Total Sales], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )
+
+KPI measures (time intelligence):
+  YTD Sales          = TOTALYTD ( [Total Sales], 'Date'[Date] )
+  QTD Sales          = TOTALQTD ( [Total Sales], 'Date'[Date] )
+  YTD Products Sold  = TOTALYTD ( [Products Sold], 'Date'[Date] )
+  YTD Reviews        = TOTALYTD ( [Total Reviews], 'Date'[Date] )
+  YTD Avg Price      = DIVIDE ( [YTD Sales], [YTD Products Sold] )
+
+Prior-year measures, for comparison:
+  PYTD Sales = CALCULATE ( [YTD Sales], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )
+  (plus PQTD Sales, PYTD Products Sold, PYTD Reviews and PYTD Avg Price, built the same way)
+
+Year-over-year measures, one set for each KPI:
+  <KPI> YoY %     = DIVIDE ( [Current] - [Prior], [Prior] )
+  <KPI> YoY Label = "▲ 33.5% vs last year", or "▼ ..." when it's down
+  <KPI> YoY Color = green when it's up, red when it's down, grey when there's no prior year
+
+Formatting measures, used for conditional colouring:
+  Week Color = highlights the weeks with sales above the weekly average
+  Heat Color = 5 shades of blue for the heat map, based on each cell's share of the highest value
+
+
+STEP 12 - DESIGN THE REPORT
+---------------------------
+PAGE 1 - SALES OVERVIEW
+  - 5 KPI tiles. Each one shows the value, a green ▲ / red ▼ change vs last year,
+    and a monthly trend line:
+      Sales · Year to Date | Sales · Quarter to Date | Products Sold · Year to Date |
+      Reviews · Year to Date | Average Price · Year to Date
+  - Monthly Sales           : line chart, this year (blue) vs last year (grey dashed)
+  - Weekly Sales            : column chart; weeks above the average are highlighted
+  - Sales by Category and Quarter : heat map; brighter blue = higher sales
+  - Top 5 Products by Sales       : bar chart, Top N filter
+  - Top 5 Products by Reviews     : bar chart, Top N filter
+
+PAGE 2 - PRODUCT INSIGHTS (added beyond the requirements)
+  - Sales by Price Range    : which price points earn the most
+  - Sales Share by Category : donut chart
+  - Category Sales: This Year vs Last Year : clustered bar chart
+  - Category Performance    : table with Sales, Last year, Change % (green/red),
+                              Units, Reviews and Avg price
+  - Top 25 Products         : leaderboard table
+
+ON BOTH PAGES
+  - Year slicer (single select, starts on 2025) and Category slicer
+  - Page navigation buttons
+  - A short title and a plain-English subtitle on every chart
+
+THEME - "ShopSphere Professional"
+  - Dark navy background and panels
+  - One main blue for current values, grey for last year
+  - Green and red used only for up and down changes
+  - A thin coloured accent strip on each KPI tile
+
+
+STEP 13 - IMPROVE IT BASED ON FEEDBACK
+--------------------------------------
+  - Renamed the brand to "ShopSphere"
+  - Removed a broken header card (the white box)
+  - Fixed KPI numbers that were invisible (orange text on an orange tile)
+  - Changed the heat map from months to quarters, so it fits without scrolling
+  - Made the weekly chart show all 52 weeks without scrolling
+  - Fixed the trend lines in the KPI tiles, which were too small to draw
+  - Replaced jargon ("PY", "pink = above weekly average") with plain-English labels
+  - Moved from a very bright colour scheme to a calm, professional one
+
+
+STEP 14 - CHECK THE RESULTS
+---------------------------
+  - Checked all report files against Microsoft's official Power BI schemas
+    (56 files, 0 errors)
+  - Checked that no order is dated before its product's release (0 found)
+  - Checked the dashboard numbers against the data, for 2025:
+      Sales · Year to Date   = $2.18M  (▲ 33.5% vs last year)
+      Products Sold          = 27,747
+  - Checked the SQL results against the dashboard: SQL total sales for 2025
+    ($2,177,738) matches the dashboard's $2.18M
+  - Checked that the database password is not in any file in the repository
+
+
+PROJECT FILES
+-------------
+  ShopSphereSales.pbip               -> open this in Power BI Desktop
+  ShopSphereSales.SemanticModel/     -> data model: tables, Power Query, DAX measures
+  ShopSphereSales.Report/            -> report pages, visuals and theme
+  Data/ShopSphere_Sales_Data.xlsx    -> raw data (unchanged)
+  Data/ShopSphere_Sales_Clean.csv    -> date-fixed data, loaded into PostgreSQL
+  scripts/prepare_data.py            -> the date-fix script (Python)
+  sql/01 ... 05                      -> PostgreSQL: tables, load, cleaning, checks, analysis
+  images/                            -> dashboard screenshots used in the README
+  README.md                          -> technical documentation
+
+
+SKILLS SHOWN
+------------
+  Data profiling | Python data prep | PostgreSQL |
+  SQL data cleaning (TRIM, REPLACE, REGEXP_REPLACE, CASE WHEN) |
+  Star-schema design (primary keys, foreign keys, indexes, views) |
+  Data quality checks in SQL | SQL analysis (JOIN, GROUP BY, HAVING, CTEs,
+  window functions RANK / LAG / SUM OVER) | Power BI connected to a database |
+  Power Query parameters | DAX time intelligence (YTD, QTD, YoY) |
+  Conditional formatting with DAX | Top N filtering | Dashboard design and UX |
+  Git and GitHub
