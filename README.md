@@ -10,6 +10,8 @@ An e-commerce sales dashboard built as a Power BI project (PBIP). It covers 89,0
 
 ## Data
 
+The raw data is a public e-commerce dataset from GitHub. I cleaned and date-corrected it for this project.
+
 | File | What it is |
 |---|---|
 | `Data/ShopSphere_Sales_Data.xlsx` | The raw data, unchanged |
