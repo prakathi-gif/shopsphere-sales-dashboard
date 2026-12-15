@@ -1,0 +1,4 @@
+relationship 5f4285d8-f4ce-5947-9db4-22aa5e6fd2ab
+	fromColumn: Sales.'Order Date'
+	toColumn: Date.Date
+

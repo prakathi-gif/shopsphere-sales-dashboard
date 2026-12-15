@@ -1,0 +1,240 @@
+table _Measures
+	lineageTag: d2dff8b4-57af-53ba-a1a0-28d1cb63622a
+
+	measure 'Total Sales' = SUM ( Sales[Price] )
+		formatString: \$#,0
+		displayFolder: 1. Base
+		lineageTag: bc6b4359-8d15-5323-9073-8a702912e9cb
+
+	measure 'Products Sold' = COUNTROWS ( Sales )
+		formatString: #,0
+		displayFolder: 1. Base
+		lineageTag: e4f81b68-b846-50e9-a993-ea0c357078b6
+
+	measure 'Total Reviews' = SUM ( Sales[Reviews] )
+		formatString: #,0
+		displayFolder: 1. Base
+		lineageTag: fc6a2858-893c-5818-a68e-bd5af27857d2
+
+	measure 'Avg Price' = DIVIDE ( [Total Sales], [Products Sold] )
+		formatString: \$#,0.00
+		displayFolder: 1. Base
+		lineageTag: f5905fbc-aa24-53f3-8fd8-173ddf3cbdbe
+
+	measure 'PY Sales' = CALCULATE ( [Total Sales], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )
+		formatString: \$#,0
+		displayFolder: 1. Base
+		lineageTag: 16de8981-e91e-5857-82e5-3f54dd8d7bcf
+
+	measure 'YTD Sales' = TOTALYTD ( [Total Sales], 'Date'[Date] )
+		formatString: \$#,0
+		displayFolder: 2. KPIs
+		lineageTag: e5486047-ffab-5f36-bedb-80af87e39849
+
+	measure 'QTD Sales' = TOTALQTD ( [Total Sales], 'Date'[Date] )
+		formatString: \$#,0
+		displayFolder: 2. KPIs
+		lineageTag: 0fb45d7a-ec2a-5ee2-a410-31a4be99a89a
+
+	measure 'YTD Products Sold' = TOTALYTD ( [Products Sold], 'Date'[Date] )
+		formatString: #,0
+		displayFolder: 2. KPIs
+		lineageTag: 1b1e0213-e1fb-5e7f-a301-48e82cb9b3b0
+
+	measure 'YTD Reviews' = TOTALYTD ( [Total Reviews], 'Date'[Date] )
+		formatString: #,0
+		displayFolder: 2. KPIs
+		lineageTag: b3a2c3ee-7124-5adc-b30f-d86dfc16f8cc
+
+	measure 'YTD Avg Price' = DIVIDE ( [YTD Sales], [YTD Products Sold] )
+		formatString: \$#,0.00
+		displayFolder: 2. KPIs
+		lineageTag: dc14fdaf-b4f7-58fc-a35a-d733d3ac4745
+
+	measure 'PYTD Sales' = CALCULATE ( [YTD Sales], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )
+		formatString: \$#,0
+		displayFolder: 3. Prior Year
+		lineageTag: 249e3854-c259-54f6-b822-465f523f8051
+
+	measure 'PQTD Sales' = CALCULATE ( [QTD Sales], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )
+		formatString: \$#,0
+		displayFolder: 3. Prior Year
+		lineageTag: bb464e44-c25d-5b70-914a-1f576ca82d37
+
+	measure 'PYTD Products Sold' = CALCULATE ( [YTD Products Sold], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )
+		formatString: #,0
+		displayFolder: 3. Prior Year
+		lineageTag: 510c2a1a-a7bd-5562-bc25-41499d38edb5
+
+	measure 'PYTD Reviews' = CALCULATE ( [YTD Reviews], SAMEPERIODLASTYEAR ( 'Date'[Date] ) )
+		formatString: #,0
+		displayFolder: 3. Prior Year
+		lineageTag: cbb4f33a-42d0-5ca3-8c1d-df780b618f05
+
+	measure 'PYTD Avg Price' = DIVIDE ( [PYTD Sales], [PYTD Products Sold] )
+		formatString: \$#,0.00
+		displayFolder: 3. Prior Year
+		lineageTag: 764647d7-2df8-58bf-bf47-9634555fa41c
+
+	measure 'YTD Sales YoY %' = DIVIDE ( [YTD Sales] - [PYTD Sales], [PYTD Sales] )
+		formatString: 0.0%;-0.0%;0.0%
+		displayFolder: 4. YoY
+		lineageTag: 9378d066-f801-522f-a5a1-fb1b22d67246
+
+	measure 'YTD Sales YoY Label' =
+			VAR Pct = [YTD Sales YoY %]
+			RETURN
+			    IF (
+			        ISBLANK ( [PYTD Sales] ),
+			        "No prior-year data",
+			        IF ( Pct >= 0, "▲ ", "▼ " ) & FORMAT ( ABS ( Pct ), "0.0%" ) & " vs last year"
+			    )
+		displayFolder: 4. YoY
+		lineageTag: db6cb00f-8a5f-5ca6-8550-ba496840e2ea
+
+	measure 'YTD Sales YoY Color' =
+			VAR Pct = [YTD Sales YoY %]
+			RETURN
+			    SWITCH ( TRUE (), ISBLANK ( Pct ), "#8C97AD", Pct >= 0, "#4CC38A", "#E5636E" )
+		displayFolder: 5. Formatting
+		lineageTag: 447008bd-045b-565e-bc02-ed0ca02d1297
+
+	measure 'QTD Sales YoY %' = DIVIDE ( [QTD Sales] - [PQTD Sales], [PQTD Sales] )
+		formatString: 0.0%;-0.0%;0.0%
+		displayFolder: 4. YoY
+		lineageTag: ac18f1c0-0703-5a8e-b9a4-a3327a17bafd
+
+	measure 'QTD Sales YoY Label' =
+			VAR Pct = [QTD Sales YoY %]
+			RETURN
+			    IF (
+			        ISBLANK ( [PQTD Sales] ),
+			        "No prior-year data",
+			        IF ( Pct >= 0, "▲ ", "▼ " ) & FORMAT ( ABS ( Pct ), "0.0%" ) & " vs last year"
+			    )
+		displayFolder: 4. YoY
+		lineageTag: 3ab73ea8-a64a-53f8-b481-f105d98695b0
+
+	measure 'QTD Sales YoY Color' =
+			VAR Pct = [QTD Sales YoY %]
+			RETURN
+			    SWITCH ( TRUE (), ISBLANK ( Pct ), "#8C97AD", Pct >= 0, "#4CC38A", "#E5636E" )
+		displayFolder: 5. Formatting
+		lineageTag: 0d21bf12-f174-5df1-9f46-8ea3785d8261
+
+	measure 'YTD Products Sold YoY %' = DIVIDE ( [YTD Products Sold] - [PYTD Products Sold], [PYTD Products Sold] )
+		formatString: 0.0%;-0.0%;0.0%
+		displayFolder: 4. YoY
+		lineageTag: e9372110-3ed5-53d5-94cd-3c54d57fcd1e
+
+	measure 'YTD Products Sold YoY Label' =
+			VAR Pct = [YTD Products Sold YoY %]
+			RETURN
+			    IF (
+			        ISBLANK ( [PYTD Products Sold] ),
+			        "No prior-year data",
+			        IF ( Pct >= 0, "▲ ", "▼ " ) & FORMAT ( ABS ( Pct ), "0.0%" ) & " vs last year"
+			    )
+		displayFolder: 4. YoY
+		lineageTag: 7393e25b-9179-55a7-94ee-bf868e90bb4c
+
+	measure 'YTD Products Sold YoY Color' =
+			VAR Pct = [YTD Products Sold YoY %]
+			RETURN
+			    SWITCH ( TRUE (), ISBLANK ( Pct ), "#8C97AD", Pct >= 0, "#4CC38A", "#E5636E" )
+		displayFolder: 5. Formatting
+		lineageTag: 8ce507aa-d73c-5137-932a-d09c8b7042ca
+
+	measure 'YTD Reviews YoY %' = DIVIDE ( [YTD Reviews] - [PYTD Reviews], [PYTD Reviews] )
+		formatString: 0.0%;-0.0%;0.0%
+		displayFolder: 4. YoY
+		lineageTag: 4481020f-50fc-55a8-86c6-9a6715633948
+
+	measure 'YTD Reviews YoY Label' =
+			VAR Pct = [YTD Reviews YoY %]
+			RETURN
+			    IF (
+			        ISBLANK ( [PYTD Reviews] ),
+			        "No prior-year data",
+			        IF ( Pct >= 0, "▲ ", "▼ " ) & FORMAT ( ABS ( Pct ), "0.0%" ) & " vs last year"
+			    )
+		displayFolder: 4. YoY
+		lineageTag: 85dbaa4d-22ef-5b57-bb08-403c90ffeac2
+
+	measure 'YTD Reviews YoY Color' =
+			VAR Pct = [YTD Reviews YoY %]
+			RETURN
+			    SWITCH ( TRUE (), ISBLANK ( Pct ), "#8C97AD", Pct >= 0, "#4CC38A", "#E5636E" )
+		displayFolder: 5. Formatting
+		lineageTag: 0e443c88-d291-598a-82cb-6288bd9598d3
+
+	measure 'YTD Avg Price YoY %' = DIVIDE ( [YTD Avg Price] - [PYTD Avg Price], [PYTD Avg Price] )
+		formatString: 0.0%;-0.0%;0.0%
+		displayFolder: 4. YoY
+		lineageTag: e53128f5-6622-578f-b86a-bf491e32af82
+
+	measure 'YTD Avg Price YoY Label' =
+			VAR Pct = [YTD Avg Price YoY %]
+			RETURN
+			    IF (
+			        ISBLANK ( [PYTD Avg Price] ),
+			        "No prior-year data",
+			        IF ( Pct >= 0, "▲ ", "▼ " ) & FORMAT ( ABS ( Pct ), "0.0%" ) & " vs last year"
+			    )
+		displayFolder: 4. YoY
+		lineageTag: d137257b-33dc-5f50-9b14-ee4949e4377e
+
+	measure 'YTD Avg Price YoY Color' =
+			VAR Pct = [YTD Avg Price YoY %]
+			RETURN
+			    SWITCH ( TRUE (), ISBLANK ( Pct ), "#8C97AD", Pct >= 0, "#4CC38A", "#E5636E" )
+		displayFolder: 5. Formatting
+		lineageTag: 15088a57-71af-5e2a-ade7-6eed28f54eba
+
+	measure 'Week Color' =
+			VAR AvgWeek =
+			    AVERAGEX ( ALLSELECTED ( 'Date'[Week No] ), [Total Sales] )
+			RETURN
+			    IF ( [Total Sales] >= AvgWeek, "#4F8EF7", "#34425F" )
+		displayFolder: 5. Formatting
+		lineageTag: 3bb3b458-8385-5772-81cd-a7c854c40c1f
+
+	measure 'Heat Color' =
+			VAR CellValue = [Total Sales]
+			VAR MaxValue =
+			    MAXX (
+			        CROSSJOIN (
+			            ALLSELECTED ( Sales[Category] ),
+			            ALLSELECTED ( 'Date'[Quarter], 'Date'[Quarter No] )
+			        ),
+			        [Total Sales]
+			    )
+			VAR Ratio = DIVIDE ( CellValue, MaxValue )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( CellValue ), "#151D2E",
+			        Ratio >= 0.8, "#4F8EF7",
+			        Ratio >= 0.6, "#3A6FC4",
+			        Ratio >= 0.4, "#2C5596",
+			        Ratio >= 0.2, "#223F6E",
+			        "#1B2C4B"
+			    )
+		displayFolder: 5. Formatting
+		lineageTag: a7872fe6-bb39-5510-88dc-4b7ed8fe0322
+
+	column Value
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 1944d9d4-0845-5e46-ae5f-89e4dca08011
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Value]
+
+		annotation SummarizationSetBy = Automatic
+
+	partition _Measures = calculated
+		mode: import
+		source = ROW ( "Value", 0 )
+

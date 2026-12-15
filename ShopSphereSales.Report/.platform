@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Report",
+    "displayName": "ShopSphereSales"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "b570d413-a468-57df-8898-9764a7f5aab3"
+  }
+}

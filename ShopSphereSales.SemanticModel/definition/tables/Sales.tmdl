@@ -1,0 +1,125 @@
+table Sales
+	lineageTag: fa6a2c69-c695-55e4-b232-c1a23c78c88b
+
+	column Category
+		dataType: string
+		lineageTag: 29101c53-6836-5c00-96c1-5148d2b9f242
+		summarizeBy: none
+		sourceColumn: Category
+
+		annotation SummarizationSetBy = Automatic
+
+	column Product
+		dataType: string
+		lineageTag: c12e58ef-f8a7-5093-8655-f73d0ac43e29
+		summarizeBy: none
+		sourceColumn: Product
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Product Description'
+		dataType: string
+		lineageTag: 03193c9f-b322-5580-ba43-5b3b017e66c7
+		summarizeBy: none
+		sourceColumn: Product Description
+
+		annotation SummarizationSetBy = Automatic
+
+	column Price
+		dataType: double
+		formatString: \$#,0
+		lineageTag: 19a6c764-33b9-503b-ba8c-1e57655367ed
+		summarizeBy: sum
+		sourceColumn: Price
+
+		annotation SummarizationSetBy = Automatic
+
+	column Reviews
+		dataType: int64
+		formatString: #,0
+		lineageTag: cb76bc0c-b5a0-5c78-983b-12e38874b704
+		summarizeBy: sum
+		sourceColumn: Reviews
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Order Date'
+		dataType: dateTime
+		formatString: Short Date
+		lineageTag: 18b584ed-fe7d-55dd-aec6-62c1c13846c9
+		summarizeBy: none
+		sourceColumn: Order Date
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column 'Price Band'
+		dataType: string
+		lineageTag: af5fade1-ca53-582d-abef-1df93291d3d3
+		summarizeBy: none
+		sourceColumn: Price Band
+		sortByColumn: 'Price Band Sort'
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Price Band Sort'
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 684a7e23-7f58-5ac4-9889-fecedebab5ee
+		summarizeBy: none
+		sourceColumn: Price Band Sort
+
+		annotation SummarizationSetBy = Automatic
+
+	partition Sales = m
+		mode: import
+		source =
+				let
+				    // Cleaned file produced by scripts/prepare_data.py (order dates fixed to be after product release)
+				    Source = Csv.Document(File.Contents(DataFolder & "ShopSphere_Sales_Clean.csv"),
+				        [Delimiter = ",", Columns = 6, Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+				    // Rename by position: the source headers contain odd spacing ("Number of  reviews")
+				    Renamed = Table.RenameColumns(
+				        Promoted,
+				        List.Zip({List.FirstN(Table.ColumnNames(Promoted), 6),
+				                  {"Category", "Product Description", "Price", "Reviews", "Shipment", "Order Date"}})),
+				    // Shipment is mostly a constant ("Ships to Bangladesh") with scraped junk: drop it
+				    Selected = Table.SelectColumns(Renamed, {"Category", "Product Description", "Price", "Reviews", "Order Date"}),
+				    ToDate = Table.TransformColumns(Selected, {{"Order Date",
+				        each if _ is number then Date.From(#date(1899, 12, 30) + #duration(Number.RoundDown(_), 0, 0, 0))
+				             else if _ is text then Date.FromText(_, [Format = "yyyy-MM-dd", Culture = "en-US"])
+				             else Date.From(_),
+				        type date}}),
+				    CleanText = Table.TransformColumns(ToDate, {
+				        {"Category", each Text.Trim(Text.Clean(Text.From(_))), type text},
+				        {"Product Description", each Text.Trim(Text.Replace(Text.Clean(Text.From(_)), "#(FFFD)", "-")), type text}}),
+				    Typed = Table.TransformColumnTypes(CleanText, {{"Price", type number}, {"Reviews", Int64.Type}}, "en-US"),
+				    NoBlankRows = Table.SelectRows(Typed, each [Order Date] <> null and [Product Description] <> null and [Product Description] <> ""),
+				    // Short, chart-friendly product name: text before the first separator, max 45 chars
+				    AddProduct = Table.AddColumn(NoBlankRows, "Product", each
+				        let
+				            d = [Product Description],
+				            first = Text.Trim(List.First(Splitter.SplitTextByAnyDelimiter({",", " - ", " | ", " – ", " — ", "(", ";", ":"})(d))),
+				            base = if Text.Length(first) < 4 then d else first
+				        in
+				            if Text.Length(base) > 45 then Text.Start(base, 44) & "…" else base, type text),
+				    AddBand = Table.AddColumn(AddProduct, "Price Band", each
+				        let p = [Price] in
+				            if p < 25 then "Under $25"
+				            else if p < 50 then "$25 - $50"
+				            else if p < 100 then "$50 - $100"
+				            else if p < 250 then "$100 - $250"
+				            else if p < 500 then "$250 - $500"
+				            else "$500+", type text),
+				    AddBandSort = Table.AddColumn(AddBand, "Price Band Sort", each
+				        let p = [Price] in
+				            if p < 25 then 1 else if p < 50 then 2 else if p < 100 then 3
+				            else if p < 250 then 4 else if p < 500 then 5 else 6, Int64.Type)
+				in
+				    AddBandSort
+
+	annotation PBI_ResultType = Table
+

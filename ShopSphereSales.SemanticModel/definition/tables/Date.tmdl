@@ -1,0 +1,138 @@
+table Date
+	lineageTag: a3ecd713-5eb1-59bf-b2c0-624460368897
+	dataCategory: Time
+
+	column Date
+		dataType: dateTime
+		isKey
+		formatString: Long Date
+		lineageTag: 378675ee-9a2e-5875-a2d4-8ef6e9f15597
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Date]
+
+		annotation SummarizationSetBy = Automatic
+
+	column Year
+		dataType: int64
+		formatString: 0
+		lineageTag: 9128efdc-a398-5bbb-ba41-dd5e95bb12cb
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Year]
+
+		annotation SummarizationSetBy = Automatic
+
+	column Quarter
+		dataType: string
+		lineageTag: 286bc9a0-4c16-5069-bcc9-ef527e61bc70
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Quarter]
+		sortByColumn: 'Quarter No'
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Quarter No'
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: dd107a4a-f9d0-5927-9fdd-cb2b3ec04177
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Quarter No]
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Month Name'
+		dataType: string
+		lineageTag: a485da3b-db26-52ec-a253-b06cfb5fbc3d
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Month Name]
+		sortByColumn: 'Month No'
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Month No'
+		dataType: int64
+		formatString: 0
+		lineageTag: 74e5e7d8-bcd4-5561-bcae-ba4d4c86e16f
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Month No]
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Week No'
+		dataType: int64
+		formatString: 0
+		lineageTag: 8e715b7b-8e65-5f54-b4b8-b05baa54aab4
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Week No]
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Year Month'
+		dataType: string
+		lineageTag: cb62bcb2-f5d0-512f-9b61-faca395cf9ac
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Year Month]
+		sortByColumn: 'Year Month No'
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Year Month No'
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 971718aa-028f-54d0-8805-ad05df69b6a9
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Year Month No]
+
+		annotation SummarizationSetBy = Automatic
+
+	column Weekday
+		dataType: string
+		lineageTag: 16580f01-a92f-5ce1-80a2-3ee3b52648ae
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Weekday]
+		sortByColumn: 'Weekday No'
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Weekday No'
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: b15db43d-aa61-5bfb-b56e-2f8a1b1fd2b7
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Weekday No]
+
+		annotation SummarizationSetBy = Automatic
+
+	partition Date = calculated
+		mode: import
+		source =
+				VAR MinYear = YEAR ( MIN ( Sales[Order Date] ) )
+				VAR MaxYear = YEAR ( MAX ( Sales[Order Date] ) )
+				RETURN
+				    ADDCOLUMNS (
+				        CALENDAR ( DATE ( MinYear, 1, 1 ), DATE ( MaxYear, 12, 31 ) ),
+				        "Year", YEAR ( [Date] ),
+				        "Quarter", "Q" & QUARTER ( [Date] ),
+				        "Quarter No", QUARTER ( [Date] ),
+				        "Month Name", FORMAT ( [Date], "MMM" ),
+				        "Month No", MONTH ( [Date] ),
+				        "Week No", WEEKNUM ( [Date], 2 ),
+				        "Year Month", FORMAT ( [Date], "MMM YYYY" ),
+				        "Year Month No", YEAR ( [Date] ) * 100 + MONTH ( [Date] ),
+				        "Weekday", FORMAT ( [Date], "ddd" ),
+				        "Weekday No", WEEKDAY ( [Date], 2 )
+				    )
+
