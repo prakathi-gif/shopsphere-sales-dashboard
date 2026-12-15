@@ -8,7 +8,7 @@ model Model
 
 annotation __PBI_TimeIntelligenceEnabled = 0
 
-annotation PBI_QueryOrder = ["DataFolder","Sales"]
+annotation PBI_QueryOrder = ["DbServer","DbName","Sales"]
 
 annotation PBI_ProTooling = ["DevMode"]
 

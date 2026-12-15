@@ -1,5 +1,10 @@
-expression DataFolder = "C:\Users\DELL\Desktop\powerbi\Data\" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
-	lineageTag: aa407be8-2e58-57f8-aeb9-0f75933ddd34
+expression DbServer = "localhost" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: a5c6019d-f298-576b-bdf9-8cfbfffce838
+
+	annotation PBI_ResultType = Text
+
+expression DbName = "shopsphere" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: 17d95757-7c31-5f94-96b5-7752e45f0155
 
 	annotation PBI_ResultType = Text
 

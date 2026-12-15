@@ -1,6 +1,8 @@
 # ShopSphere Sales Dashboard (Power BI)
 
-An e-commerce sales dashboard built as a Power BI project (PBIP). It covers 89,082 orders from 2022 to 2025 across 8 product categories.
+An e-commerce sales analytics project: a **PostgreSQL** database with a star schema, and a **Power BI** dashboard built on top of it. It covers 89,082 orders from 2022 to 2025 across 8 product categories.
+
+**Pipeline:** raw Excel file → Python date fix → PostgreSQL (raw table → cleaning view → star schema) → Power BI
 
 ### Sales Overview
 ![Sales Overview: KPI tiles, monthly and weekly sales, category heat map, top 5 products](images/overview.png)
@@ -10,9 +12,20 @@ An e-commerce sales dashboard built as a Power BI project (PBIP). It covers 89,0
 
 ## Open it
 
-1. Open `ShopSphereSales.pbip` in Power BI Desktop.
-2. Click **Refresh** to load the data. The project doesn't include data until the first refresh.
-3. If you move the folder, update the path under **Transform data → Edit parameters → DataFolder**. The path must end with `\`.
+**1. Build the database** (PostgreSQL). Run these from the project folder:
+
+```
+psql -U postgres -c "CREATE DATABASE shopsphere ENCODING 'UTF8' TEMPLATE template0;"
+psql -U postgres -d shopsphere -f sql/01_create_tables.sql
+psql -U postgres -d shopsphere -f sql/02_load_raw.sql
+psql -U postgres -d shopsphere -f sql/03_clean_and_model.sql
+psql -U postgres -d shopsphere -f sql/04_data_quality_checks.sql
+```
+
+**2. Open the dashboard**
+1. Open `ShopSphereSales.pbip` in Power BI Desktop and click **Refresh**.
+2. When Power BI asks for credentials, choose **Database** and enter your PostgreSQL username and password.
+3. If your database isn't at `localhost`/`shopsphere`, change it under **Transform data → Edit parameters** (`DbServer`, `DbName`).
 
 ## Data
 
@@ -21,7 +34,7 @@ The raw data is a public e-commerce dataset from GitHub. I cleaned and date-corr
 | File | What it is |
 |---|---|
 | `Data/ShopSphere_Sales_Data.xlsx` | The raw data, unchanged |
-| `Data/ShopSphere_Sales_Clean.csv` | The file Power BI loads, produced by `scripts/prepare_data.py` |
+| `Data/ShopSphere_Sales_Clean.csv` | The date-corrected file loaded into PostgreSQL, produced by `scripts/prepare_data.py` |
 
 **Date fix (`scripts/prepare_data.py`).** Profiling showed that the product list was collected around June 2023: the raw delivery estimates read "Get it Fri, Jun 23". The order dates ran from 2019 to 2022, though, so 1,340 orders were for products that weren't released yet, such as a Galaxy S23 charger "ordered" in 2019. The script fixes this in two steps:
 1. It shifts every order date forward 3 years, to 2022–2025. Month and day stay the same, so seasonal patterns are unchanged.
@@ -33,12 +46,27 @@ No orders are deleted. To rebuild the file, run:
 python scripts/prepare_data.py Data/ShopSphere_Sales_Data.xlsx Data/ShopSphere_Sales_Clean.csv
 ```
 
-Power Query then makes these changes when it loads the data:
-- renames the columns; the `Number of  reviews` header has a double space
+## SQL (PostgreSQL)
+
+| File | What it does | SQL used |
+|---|---|---|
+| `sql/01_create_tables.sql` | Creates the `raw` table and the star schema (`dim_category`, `dim_product`, `fact_sales`) | `CREATE TABLE`, primary and foreign keys, indexes |
+| `sql/02_load_raw.sql` | Loads the CSV into `raw.raw_sales` | `\copy` |
+| `sql/03_clean_and_model.sql` | Cleans the data, fills the star schema, and creates the view Power BI reads (`sales.vw_sales_powerbi`) | Views, CTEs, `CASE WHEN`, `JOIN`, `INSERT ... SELECT` |
+| `sql/04_data_quality_checks.sql` | 7 checks: no rows lost, no missing values, no broken characters, no orphan records | `COUNT`, `FILTER`, `LEFT JOIN` |
+| `sql/05_business_analysis.sql` | 12 business questions, such as category sales vs last year, month-over-month change and top 3 products per category | `GROUP BY`, `HAVING`, CTEs, `RANK()`, `LAG()`, `SUM() OVER()` |
+
+The cleaning is done in SQL, in `sql/03_clean_and_model.sql`:
 - trims category names; `"Audio Video "` has a trailing space
-- replaces the broken `�` characters
+- replaces the broken `�` characters and removes hidden control characters
 - drops the junk `Shipment` column
-- adds a short **Product** name, plus **Price Band** and **Price Band Sort** columns
+- adds a short **product name** and a **price band**
+
+```
+dim_category (8 rows)  1 ──< dim_product (69,185 rows)  1 ──< fact_sales (89,082 rows)
+```
+
+Power Query only sets the column data types, because SQL does the cleaning.
 
 Each row is one product sold, so **Products Sold** is a row count.
 

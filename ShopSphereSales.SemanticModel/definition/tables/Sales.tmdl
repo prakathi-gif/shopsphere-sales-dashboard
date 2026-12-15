@@ -77,49 +77,16 @@ table Sales
 		mode: import
 		source =
 				let
-				    // Cleaned file produced by scripts/prepare_data.py (order dates fixed to be after product release)
-				    Source = Csv.Document(File.Contents(DataFolder & "ShopSphere_Sales_Clean.csv"),
-				        [Delimiter = ",", Columns = 6, Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
-				    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
-				    // Rename by position: the source headers contain odd spacing ("Number of  reviews")
-				    Renamed = Table.RenameColumns(
-				        Promoted,
-				        List.Zip({List.FirstN(Table.ColumnNames(Promoted), 6),
-				                  {"Category", "Product Description", "Price", "Reviews", "Shipment", "Order Date"}})),
-				    // Shipment is mostly a constant ("Ships to Bangladesh") with scraped junk: drop it
-				    Selected = Table.SelectColumns(Renamed, {"Category", "Product Description", "Price", "Reviews", "Order Date"}),
-				    ToDate = Table.TransformColumns(Selected, {{"Order Date",
-				        each if _ is number then Date.From(#date(1899, 12, 30) + #duration(Number.RoundDown(_), 0, 0, 0))
-				             else if _ is text then Date.FromText(_, [Format = "yyyy-MM-dd", Culture = "en-US"])
-				             else Date.From(_),
-				        type date}}),
-				    CleanText = Table.TransformColumns(ToDate, {
-				        {"Category", each Text.Trim(Text.Clean(Text.From(_))), type text},
-				        {"Product Description", each Text.Trim(Text.Replace(Text.Clean(Text.From(_)), "#(FFFD)", "-")), type text}}),
-				    Typed = Table.TransformColumnTypes(CleanText, {{"Price", type number}, {"Reviews", Int64.Type}}, "en-US"),
-				    NoBlankRows = Table.SelectRows(Typed, each [Order Date] <> null and [Product Description] <> null and [Product Description] <> ""),
-				    // Short, chart-friendly product name: text before the first separator, max 45 chars
-				    AddProduct = Table.AddColumn(NoBlankRows, "Product", each
-				        let
-				            d = [Product Description],
-				            first = Text.Trim(List.First(Splitter.SplitTextByAnyDelimiter({",", " - ", " | ", " – ", " — ", "(", ";", ":"})(d))),
-				            base = if Text.Length(first) < 4 then d else first
-				        in
-				            if Text.Length(base) > 45 then Text.Start(base, 44) & "…" else base, type text),
-				    AddBand = Table.AddColumn(AddProduct, "Price Band", each
-				        let p = [Price] in
-				            if p < 25 then "Under $25"
-				            else if p < 50 then "$25 - $50"
-				            else if p < 100 then "$50 - $100"
-				            else if p < 250 then "$100 - $250"
-				            else if p < 500 then "$250 - $500"
-				            else "$500+", type text),
-				    AddBandSort = Table.AddColumn(AddBand, "Price Band Sort", each
-				        let p = [Price] in
-				            if p < 25 then 1 else if p < 50 then 2 else if p < 100 then 3
-				            else if p < 250 then 4 else if p < 500 then 5 else 6, Int64.Type)
+				    // Data comes from the PostgreSQL database (see the sql/ folder).
+				    // Cleaning, short product names and price bands are done in SQL: sql/03_clean_and_model.sql
+				    Source = PostgreSQL.Database(DbServer, DbName),
+				    Sales = Source{[Schema = "sales", Item = "vw_sales_powerbi"]}[Data],
+				    Typed = Table.TransformColumnTypes(Sales, {
+				        {"Category", type text}, {"Product", type text}, {"Product Description", type text},
+				        {"Price", type number}, {"Reviews", Int64.Type}, {"Order Date", type date},
+				        {"Price Band", type text}, {"Price Band Sort", Int64.Type}})
 				in
-				    AddBandSort
+				    Typed
 
 	annotation PBI_ResultType = Table
 
